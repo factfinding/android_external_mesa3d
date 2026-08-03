@@ -243,7 +243,7 @@ public:
       LPJit* jit = get_instance();
       auto &ircl = jit->lljit->getIRCompileLayer();
       auto &irc = ircl.getCompiler();
-      auto &sc = dynamic_cast<llvm::orc::SimpleCompiler &>(irc);
+      auto &sc = static_cast<llvm::orc::SimpleCompiler &>(irc);
       jit->lookup_mutex.lock();
       sc.setObjectCache(objcache);
       auto func = ExitOnErr(jit->lljit->lookup(*JD, func_name));

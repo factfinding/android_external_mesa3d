@@ -87,7 +87,9 @@ MESA3D_GLES_BINS += \
 endif
 
 MESON_GEN_NINJA := \
-	cd $(MESON_OUT_DIR) && PATH=~/.cargo/bin:/usr/bin:/usr/local/bin:$$PATH meson ./build     \
+	cd $(MESON_OUT_DIR) && \
+	PATH=$(AOSP_ABSOLUTE_PATH)/prebuilts/build-tools/linux-x86/bin:~/.local/bin:~/.cargo/bin:/usr/bin:/usr/local/bin:$$PATH \
+	python3 -m mesonbuild.mesonmain ./build                                  \
 	--cross-file $(call relative-to-absolute,$(MESON_GEN_DIR))/aosp_cross        \
 	--buildtype=release                                                          \
 	-Dplatforms=android                                                          \
@@ -106,7 +108,8 @@ MESON_GEN_NINJA := \
 	-Dxmlconfig=enabled															 \
 	$(BOARD_MESA3D_MESON_ARGS)                                                   \
 
-MESON_BUILD := PATH=/usr/bin:/bin:/sbin:$$PATH ninja -C $(MESON_OUT_DIR)/build
+MESON_BUILD := PATH=$(AOSP_ABSOLUTE_PATH)/prebuilts/build-tools/linux-x86/bin:/usr/bin:/bin:/sbin:$$PATH \
+	ninja -C $(MESON_OUT_DIR)/build
 
 $(MESON_GEN_FILES_TARGET): MESON_CPU_FAMILY := $(subst arm64,aarch64,$(TARGET_$(M_TARGET_PREFIX)ARCH))
 
