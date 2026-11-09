@@ -35,6 +35,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <inttypes.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -138,6 +139,8 @@ void driParseConfigFiles(driOptionCache *cache, const driOptionCache *info,
                          const char *deviceName,
                          const char *applicationName, uint32_t applicationVersion,
                          const char *engineName, uint32_t engineVersion);
+/** Apply one per-app GL identity value after drirc. Invalid values do nothing. */
+bool driApplyWaydroidGpuIdentity(driOptionCache *cache, const char *value);
 /** \brief Destroy option info
  *
  * To be called in <driver>DestroyScreen */

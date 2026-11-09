@@ -1417,7 +1417,9 @@ static int gfx6_compute_surface(struct ac_addrlib *addrlib, const struct radeon_
    AddrHtileOut.size = sizeof(ADDR_COMPUTE_HTILE_INFO_OUTPUT);
    AddrSurfInfoOut.pTileInfo = &AddrTileInfoOut;
 
-   compressed = surf->blk_w == 4 && surf->blk_h == 4;
+   /* ASTC block sizes other than 4x4 also need a pixel-based basePitch
+    * when addrlib computes non-zero mip levels. */
+   compressed = (surf->blk_w == 4 && surf->blk_h == 4) || is_astc_format(bpe_to_format(surf));
 
    /* MSAA requires 2D tiling. */
    if (config->info.samples > 1)

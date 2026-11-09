@@ -297,3 +297,76 @@ TEST_F(xmlconfig_test, drirc_exec_override)
    driDestroyOptionCache(&cache);
 }
 #endif
+
+#include "util/waydroid_gpu_identity.h"
+
+TEST_F(xmlconfig_test, waydroid_identity_override)
+{
+   driOptionDescription driconf[] = {
+      DRI_CONF_SECTION_MISCELLANEOUS
+      DRI_CONF_OPT_S(force_gl_vendor, ARM, "vendor")
+      DRI_CONF_OPT_S(force_gl_renderer, Mali-G77MC9, "renderer")
+      DRI_CONF_OPT_I(unrelated_limit, 32, 0, 64, "limit")
+   };
+   driParseOptionInfo(&options, driconf, ARRAY_SIZE(driconf));
+   EXPECT_FALSE(driApplyWaydroidGpuIdentity(&options, ""));
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_renderer"), "Mali-G77MC9");
+   EXPECT_TRUE(driApplyWaydroidGpuIdentity(&options, "native"));
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_vendor"), "");
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_renderer"), "");
+   EXPECT_TRUE(driApplyWaydroidGpuIdentity(&options, "adreno-750"));
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_vendor"), "Qualcomm");
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_renderer"), "Adreno (TM) 750");
+   EXPECT_TRUE(driApplyWaydroidGpuIdentity(&options, "custom:Test Vendor|Test GPU"));
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_vendor"), "Test Vendor");
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_renderer"), "Test GPU");
+   EXPECT_FALSE(driApplyWaydroidGpuIdentity(&options, "custom:Wrong|"));
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_vendor"), "Test Vendor");
+   EXPECT_TRUE(driApplyWaydroidGpuIdentity(&options, "mali-g77"));
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_renderer"), "Mali-G77MC9");
+   EXPECT_EQ(driQueryOptioni(&options, "unrelated_limit"), 32);
+}
+
+TEST_F(xmlconfig_test, waydroid_identity_requires_both_options)
+{
+   driOptionDescription driconf[] = {
+      DRI_CONF_SECTION_MISCELLANEOUS
+      DRI_CONF_OPT_S(force_gl_vendor, Original, "vendor")
+   };
+   driParseOptionInfo(&options, driconf, ARRAY_SIZE(driconf));
+   EXPECT_FALSE(driApplyWaydroidGpuIdentity(&options, "mali-g77"));
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_vendor"), "Original");
+}
+
+TEST(waydroid_gpu_identity, package_scope)
+{
+   char key[512];
+   EXPECT_TRUE(waydroid_gpu_identity_key("com.game.test", key, sizeof(key)));
+   EXPECT_STREQ(key, "persist.waydroid.gpu_identity.com.game.test");
+   EXPECT_TRUE(waydroid_gpu_identity_key("com.game.test:worker", key, sizeof(key)));
+   EXPECT_STREQ(key, "persist.waydroid.gpu_identity.com.game.test");
+   EXPECT_TRUE(waydroid_gpu_identity_key("com.game.test2", key, sizeof(key)));
+   EXPECT_STREQ(key, "persist.waydroid.gpu_identity.com.game.test2");
+   for (auto name : {"", "surfaceflinger", "/bin/com.game.test", "com..game", "com.game.",
+                     "com.game:", "com.*", "com.game;cmd", "com.1game", ".com.game"})
+      EXPECT_FALSE(waydroid_gpu_identity_key(name, key, sizeof(key))) << name;
+   EXPECT_FALSE(waydroid_gpu_identity_key(nullptr, key, sizeof(key)));
+   EXPECT_FALSE(waydroid_gpu_identity_key("com.game.test", key, 8));
+   std::string package = "com.example." + std::string(180, 'a');
+   EXPECT_TRUE(waydroid_gpu_identity_key(package.c_str(), key, sizeof(key)));
+   EXPECT_EQ(std::string(key), std::string(WAYDROID_GPU_IDENTITY_PREFIX) + package);
+}
+
+TEST(waydroid_gpu_identity, invalid_and_boundary_values)
+{
+   waydroid_gpu_identity identity;
+   for (auto value : {"", "default", "unknown", "custom:|GPU", "custom:ARM|", "custom:ARM|A|B",
+                      "custom: ARM|GPU", "custom:ARM |GPU", "custom:ARM| GPU", "custom:ARM|GPU ",
+                      "custom:ARM|GPU\n", "custom:ARM|GPU\t", "custom:ARM|\x7f"})
+      EXPECT_FALSE(waydroid_gpu_identity_parse(value, &identity)) << value;
+   std::string value = "custom:A|" + std::string(82, 'R');
+   EXPECT_EQ(value.size(), 91u);
+   EXPECT_TRUE(waydroid_gpu_identity_parse(value.c_str(), &identity));
+   EXPECT_FALSE(waydroid_gpu_identity_parse((value + "R").c_str(), &identity));
+   EXPECT_FALSE(waydroid_gpu_identity_parse(nullptr, &identity));
+}

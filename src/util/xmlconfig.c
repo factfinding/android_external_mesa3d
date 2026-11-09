@@ -28,6 +28,10 @@
  */
 
 #include "xmlconfig.h"
+#include "waydroid_gpu_identity.h"
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 #include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -1225,6 +1229,31 @@ initOptionCache(driOptionCache *cache, const driOptionCache *info)
 #define DATADIR "/data/vendor"
 #endif /* __ANDROID__ */
 
+bool
+driApplyWaydroidGpuIdentity(driOptionCache *cache, const char *value)
+{
+   struct waydroid_gpu_identity identity;
+   if (!waydroid_gpu_identity_parse(value, &identity) ||
+       !driCheckOption(cache, "force_gl_vendor", DRI_STRING) ||
+       !driCheckOption(cache, "force_gl_renderer", DRI_STRING))
+      return false;
+
+   char *vendor = strdup(identity.vendor);
+   char *renderer = strdup(identity.renderer);
+   if (!vendor || !renderer) {
+      free(vendor);
+      free(renderer);
+      return false;
+   }
+   unsigned v = findOption(cache, "force_gl_vendor");
+   unsigned r = findOption(cache, "force_gl_renderer");
+   free(cache->values[v]._string);
+   free(cache->values[r]._string);
+   cache->values[v]._string = vendor;
+   cache->values[r]._string = renderer;
+   return true;
+}
+
 static const char *execname;
 
 void
@@ -1281,6 +1310,24 @@ driParseConfigFiles(driOptionCache *cache, const driOptionCache *info,
 #else
    parseStaticConfig(&userData);
 #endif /* WITH_XMLCONFIG */
+
+#ifdef __ANDROID__
+   /* Use the real process identity, not MESA_DRICONF_EXECUTABLE_OVERRIDE.
+    * Read once during screen initialization; app restart applies changes.
+    * Applying after drirc permits both overriding and restoring its defaults.
+    */
+   const char *process = util_get_process_name();
+   if (process) {
+      size_t key_size = strlen(WAYDROID_GPU_IDENTITY_PREFIX) + strlen(process) + 1;
+      char *key = malloc(key_size);
+      if (key && waydroid_gpu_identity_key(process, key, key_size)) {
+         char value[PROP_VALUE_MAX];
+         if (__system_property_get(key, value) > 0)
+            driApplyWaydroidGpuIdentity(cache, value);
+      }
+      free(key);
+   }
+#endif
 }
 
 void
