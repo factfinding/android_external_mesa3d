@@ -225,6 +225,7 @@ static const driOptionDescription radv_dri_options[] = {
       DRI_CONF_RADV_NO_IMPLICIT_VARYING_SUBGROUP_SIZE(false)
       DRI_CONF_RADV_FORCE_NAN_PRESERVE_MIN_MAX(false)
       DRI_CONF_RADV_HIDE_REBAR_ON_DGPU(false)
+      DRI_CONF_RADV_COPY_BUFFER_BARRIER(false)
       DRI_CONF_RADV_FORCE_64_BYTE_SAMPLED_IMAGE(false)
       DRI_CONF_RADV_DEVICE_COHERENT_MEMORY(false)
    DRI_CONF_SECTION_END
@@ -274,6 +275,9 @@ radv_init_dri_debug_options(struct radv_instance *instance)
 
    drirc->debug.rt_wave64 = driQueryOptionb(&drirc->options, "radv_rt_wave64");
    drirc->debug.hide_rebar_on_dgpu = driQueryOptionb(&drirc->options, "radv_hide_rebar_on_dgpu");
+   drirc->debug.copy_buffer_barrier = driQueryOptionb(&drirc->options, "radv_copy_buffer_barrier");
+   if (drirc->debug.copy_buffer_barrier)
+      mesa_logi("radv: a barrier follows every buffer copy (drirc radv_copy_buffer_barrier)");
    drirc->debug.force_64_byte_sampled_image = driQueryOptionb(&drirc->options, "radv_force_64_byte_sampled_image");
 
    drirc->debug.force_vk_devicename = driQueryOptionstr(&drirc->options, "force_vk_devicename");

@@ -10,6 +10,7 @@
 #include "nir/radv_meta_nir.h"
 #include "radv_cp_dma.h"
 #include "radv_debug.h"
+#include "radv_instance.h"
 #include "radv_meta.h"
 #include "radv_sdma.h"
 
@@ -398,6 +399,33 @@ radv_CmdCopyBuffer2(VkCommandBuffer commandBuffer, const VkCopyBufferInfo2 *pCop
    radv_meta_end(cmd_buffer);
 
    radv_resume_conditional_rendering(cmd_buffer);
+
+   const struct radv_physical_device *pdev = radv_device_physical(device);
+   if (radv_physical_device_instance(pdev)->drirc.debug.copy_buffer_barrier) {
+      /* Unity skinning in Genshin Impact copies bone matrices with
+       * vkCmdCopyBuffer and reads them from a compute dispatch without a
+       * barrier, which drew stale poses. Make the whole destination visible
+       * to every later command.
+       */
+      const VkBufferMemoryBarrier2 barrier = {
+         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+         .srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+         .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+         .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+         .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+         .buffer = pCopyBufferInfo->dstBuffer,
+         .offset = 0,
+         .size = VK_WHOLE_SIZE,
+      };
+      const VkDependencyInfo dependency = {
+         .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+         .bufferMemoryBarrierCount = 1,
+         .pBufferMemoryBarriers = &barrier,
+      };
+      radv_CmdPipelineBarrier2(commandBuffer, &dependency);
+   }
 }
 
 VKAPI_ATTR void VKAPI_CALL

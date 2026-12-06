@@ -66,6 +66,7 @@ struct radv_drirc {
       bool force_nan_preserve_min_max;
       bool rt_wave64;
       bool hide_rebar_on_dgpu;
+      bool copy_buffer_barrier;
       bool force_64_byte_sampled_image;
       char *app_layer;
       int override_uniform_offset_alignment;

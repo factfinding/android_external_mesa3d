@@ -897,6 +897,11 @@
    DRI_CONF_OPT_B(radv_hide_rebar_on_dgpu, def, \
                   "Hide resizable bar on dGPUs by exposing a fake carveout of 256MiB.")
 
+#define DRI_CONF_RADV_COPY_BUFFER_BARRIER(def) \
+   DRI_CONF_OPT_B(radv_copy_buffer_barrier, def, \
+                  "Make the destination of every vkCmdCopyBuffer visible to all later commands, " \
+                  "for apps that read a copied buffer without a barrier.")
+
 #define DRI_CONF_RADV_FORCE_64_BYTE_SAMPLED_IMAGE(def) \
    DRI_CONF_OPT_B(radv_force_64_byte_sampled_image, def, \
                   "Force sampled images size to 64 bytes.")
