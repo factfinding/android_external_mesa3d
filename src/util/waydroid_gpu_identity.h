@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-/* Per-application Android GL identity policy; independent of Android headers. */
+/* Per-application Android GPU identity policy (GL vendor/renderer, and the
+ * Vulkan device in RADV); independent of Android headers. */
 #ifndef WAYDROID_GPU_IDENTITY_H
 #define WAYDROID_GPU_IDENTITY_H
 
@@ -64,6 +65,9 @@ waydroid_gpu_identity_parse(const char *value, struct waydroid_gpu_identity *out
    } else if (!strcmp(value, "mali-g77")) {
       vendor = "ARM";
       renderer = "Mali-G77MC9";
+   } else if (!strcmp(value, "mali-g710")) {
+      vendor = "ARM";
+      renderer = "Mali-G710";
    } else if (!strcmp(value, "adreno-750")) {
       vendor = "Qualcomm";
       renderer = "Adreno (TM) 750";

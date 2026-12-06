@@ -324,6 +324,9 @@ TEST_F(xmlconfig_test, waydroid_identity_override)
    EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_vendor"), "Test Vendor");
    EXPECT_TRUE(driApplyWaydroidGpuIdentity(&options, "mali-g77"));
    EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_renderer"), "Mali-G77MC9");
+   EXPECT_TRUE(driApplyWaydroidGpuIdentity(&options, "mali-g710"));
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_vendor"), "ARM");
+   EXPECT_STREQ(driQueryOptionstr(&options, "force_gl_renderer"), "Mali-G710");
    EXPECT_EQ(driQueryOptioni(&options, "unrelated_limit"), 32);
 }
 

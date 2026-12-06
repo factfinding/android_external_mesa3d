@@ -42,6 +42,14 @@ typedef void *drmDevicePtr;
 #endif
 #include "git_sha1.h"
 
+#if DETECT_OS_ANDROID
+#include <strings.h>
+#include <sys/system_properties.h>
+#include "util/log.h"
+#include "util/u_process.h"
+#include "util/waydroid_gpu_identity.h"
+#endif
+
 #if AMD_LLVM_AVAILABLE
 #include "ac_llvm_util.h"
 #endif
@@ -1640,6 +1648,57 @@ radv_init_image_properties(struct radv_physical_device *pdev)
    pdev->image_props.max_array_layers = pdev->info.gfx_level >= GFX10 ? 8192 : 2048;
 }
 
+#if DETECT_OS_ANDROID
+/* Waydroid: the per-app GPU identity that Mesa's GL drivers report
+ * (persist.waydroid.gpu_identity.<package>, util/waydroid_gpu_identity.h)
+ * also names the Vulkan device, so that one setting describes one GPU. Only
+ * identity fields change: features, limits, extensions, memory, queues, UUIDs
+ * and the conformance version stay RADV's, and so does everything RADV does.
+ * The property is read when the physical device is enumerated, so an app
+ * restart applies a change.
+ */
+static void
+radv_apply_waydroid_gpu_identity(struct vk_properties *p)
+{
+   const char *process = util_get_process_name();
+   char key[512], value[PROP_VALUE_MAX];
+   struct waydroid_gpu_identity identity;
+
+   if (!process || !waydroid_gpu_identity_key(process, key, sizeof(key)) || __system_property_get(key, value) <= 0 ||
+       !waydroid_gpu_identity_parse(value, &identity) || !identity.renderer[0])
+      return;
+
+   snprintf(p->deviceName, sizeof(p->deviceName), "%s", identity.renderer);
+
+   /* A known vendor also gets its vendor and driver IDs, so that a mobile GPU
+    * name does not come with AMD's. Other vendors keep RADV's. The ARM profile
+    * is the Mali-G710 one validated with Genshin Impact on 2026-10-29 (a
+    * Pixel 7 GPU ID with an r54p1 driver); the Qualcomm driver numbers are
+    * synthetic.
+    */
+   if (!strcasecmp(identity.vendor, "ARM")) {
+      p->vendorID = 0x13b5;
+      p->deviceID = !strcmp(identity.renderer, "Mali-G710") ? 0xa8620004 : 0;
+      p->deviceType = VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+      p->driverID = VK_DRIVER_ID_ARM_PROPRIETARY;
+      p->driverVersion = VK_MAKE_API_VERSION(0, 54, 1, 0);
+      snprintf(p->driverName, sizeof(p->driverName), "%s", identity.renderer);
+      snprintf(p->driverInfo, sizeof(p->driverInfo), "v1.r54p1");
+   } else if (!strcasecmp(identity.vendor, "Qualcomm")) {
+      p->vendorID = 0x5143;
+      p->deviceID = 0;
+      p->deviceType = VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+      p->driverID = VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
+      p->driverVersion = VK_MAKE_API_VERSION(0, 512, 762, 0);
+      snprintf(p->driverName, sizeof(p->driverName), "Qualcomm Technologies Inc. Adreno Vulkan Driver");
+      snprintf(p->driverInfo, sizeof(p->driverInfo), "Driver Build: 0762.0");
+   }
+
+   mesa_logi("radv: GPU identity '%s' for %s: %s, vendor 0x%04x, device 0x%08x, driver %s %s", value, process,
+             p->deviceName, p->vendorID, p->deviceID, p->driverName, p->driverInfo);
+}
+#endif
+
 static void
 radv_get_physical_device_properties(struct radv_physical_device *pdev)
 {
@@ -2290,6 +2349,10 @@ radv_get_physical_device_properties(struct radv_physical_device *pdev)
       .subminor = 0,
       .patch = 0,
    };
+
+#if DETECT_OS_ANDROID
+   radv_apply_waydroid_gpu_identity(p);
+#endif
 
    /* VK_EXT_host_image_copy */
    static const VkImageLayout supported_layouts[] = {
