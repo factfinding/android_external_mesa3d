@@ -113,6 +113,42 @@ MESA3D_NINJA_JOBS ?= 8
 MESON_BUILD := PATH=$(AOSP_ABSOLUTE_PATH)/prebuilts/build-tools/linux-x86/bin:/usr/bin:/bin:/sbin:$$PATH \
 	ninja -j$(MESA3D_NINJA_JOBS) -C $(MESON_OUT_DIR)/build
 
+# Drivers with OpenCL C shaders (iris, anv) run mesa_clc and vtn_bindgen2 on
+# the build machine. A cross build cannot build them from the target
+# configuration, so build them from the same sources in a native configuration
+# first. vtn_bindgen2 emits NIR builder code: the tools must not come from
+# another Mesa version. Needs the build machine's LLVM with clang, libclc and
+# LLVMSPIRVLib of the same LLVM version.
+ifeq ($(BOARD_MESA3D_NATIVE_CLC),true)
+BOARD_MESA3D_NATIVE_LLVM_CONFIG ?= llvm-config-18
+MESON_CLC_DIR := $(call relative-to-absolute,$(MESON_OUT_DIR))/build-clc
+MESON_CLC_BUILD := \
+	cd $(MESON_OUT_DIR) && \
+	printf "[binaries]\nllvm-config = '%s'\n" '$(BOARD_MESA3D_NATIVE_LLVM_CONFIG)' > $(MESON_CLC_DIR).ini && \
+	PATH=$(AOSP_ABSOLUTE_PATH)/prebuilts/build-tools/linux-x86/bin:~/.local/bin:~/.cargo/bin:/usr/bin:/usr/local/bin:$$PATH \
+	python3 -m mesonbuild.mesonmain ./build-clc                                  \
+	--native-file $(MESON_CLC_DIR).ini                                           \
+	--buildtype=release                                                          \
+	-Dplatforms=                                                                 \
+	-Dgallium-drivers=                                                           \
+	-Dvulkan-drivers=                                                            \
+	-Dglx=disabled -Degl=disabled -Dgbm=disabled                                 \
+	-Dopengl=false -Dgles1=disabled -Dgles2=disabled                             \
+	-Dllvm=enabled -Dshared-llvm=enabled                                         \
+	-Dmesa-clc=enabled -Dinstall-mesa-clc=true                                   \
+	-Dbuild-tests=false -Dxmlconfig=disabled -Dzstd=disabled                     \
+	-Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled &&             \
+	PATH=$(AOSP_ABSOLUTE_PATH)/prebuilts/build-tools/linux-x86/bin:/usr/bin:/bin:/sbin:$$PATH \
+	ninja -j$(MESA3D_NINJA_JOBS) -C ./build-clc                                  \
+		src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 &&             \
+	printf "[binaries]\nmesa_clc = '%s'\nvtn_bindgen2 = '%s'\n"                  \
+		$(MESON_CLC_DIR)/src/compiler/clc/mesa_clc                               \
+		$(MESON_CLC_DIR)/src/compiler/spirv/vtn_bindgen2 > $(MESON_CLC_DIR)-tools.ini
+
+MESON_GEN_NINJA := $(filter-out -Dmesa-clc=% -Dprecomp-compiler=%,$(MESON_GEN_NINJA)) \
+	-Dmesa-clc=system -Dprecomp-compiler=system --native-file $(MESON_CLC_DIR)-tools.ini
+endif
+
 $(MESON_GEN_FILES_TARGET): MESON_CPU_FAMILY := $(subst arm64,aarch64,$(TARGET_$(M_TARGET_PREFIX)ARCH))
 
 define create-pkgconfig
@@ -287,6 +323,7 @@ $(MESON_GEN_FILES_TARGET): $(sort $(shell find -L $(MESA3D_TOP) -not -path '*/\.
 
 $(MESON_OUT_DIR)/.build.timestamp: MESON_GEN_NINJA:=$(MESON_GEN_NINJA)
 $(MESON_OUT_DIR)/.build.timestamp: MESON_BUILD:=$(MESON_BUILD)
+$(MESON_OUT_DIR)/.build.timestamp: MESON_CLC_BUILD:=$(MESON_CLC_BUILD)
 $(MESON_OUT_DIR)/.build.timestamp: $(MESON_GEN_FILES_TARGET) $(link_deps)
 	rm -rf $(dir $@)
 	mkdir -p $(dir $@)
@@ -294,6 +331,10 @@ $(MESON_OUT_DIR)/.build.timestamp: $(MESON_GEN_FILES_TARGET) $(link_deps)
 	# Meson will update timestamps in sources directory, continuously retriggering the build
 	# even if nothing changed. Copy sources into intermediate dir to avoid this effect.
 	cp -r $(MESA3D_TOP)/* $(dir $@)
+ifeq ($(BOARD_MESA3D_NATIVE_CLC),true)
+	# Before the LLVM stub below exists: the native tools need the real LLVM.
+	$(MESON_CLC_BUILD)
+endif
 ifneq ($(MESON_GEN_LLVM_STUB),)
 	mkdir -p $(dir $@)/subprojects/llvm/
 	echo -e "project('llvm', 'cpp', version : '$(MESON_LLVM_VERSION)')\n" \
