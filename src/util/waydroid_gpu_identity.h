@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Per-application Android GPU identity policy (GL vendor/renderer, and the
- * Vulkan device in RADV); independent of Android headers. */
+ * Vulkan device in RADV), with a device-wide default for applications
+ * without their own setting; independent of Android headers. */
 #ifndef WAYDROID_GPU_IDENTITY_H
 #define WAYDROID_GPU_IDENTITY_H
 
@@ -10,6 +11,9 @@
 #include <string.h>
 
 #define WAYDROID_GPU_IDENTITY_PREFIX "persist.waydroid.gpu_identity."
+/* The device-wide identity, used when an app's own property is unset or
+ * empty. "native" in an app's property keeps that app on the real GPU. */
+#define WAYDROID_GPU_IDENTITY_GLOBAL "persist.waydroid.gpu_identity"
 #define WAYDROID_GPU_IDENTITY_VALUE_SIZE 92
 
 struct waydroid_gpu_identity {
@@ -48,6 +52,41 @@ waydroid_gpu_identity_key(const char *process, char *key, size_t size)
    memcpy(key + prefix, process, length);
    key[prefix + length] = '\0';
    return true;
+}
+
+/* Whether the device-wide identity applies to an app process (`process`
+ * has a package key). Android's own UI (com.android.*, org.lineageos.*) keeps
+ * the real GPU unless it has its own setting: Skia and HWUI choose driver
+ * workarounds by the GL renderer, and the system UI has no use for a phone
+ * GPU's identity.
+ */
+static inline bool
+waydroid_gpu_identity_global_applies(const char *process)
+{
+   static const char *const system_prefixes[] = {"com.android.", "org.lineageos."};
+   char key[512];
+   if (!waydroid_gpu_identity_key(process, key, sizeof(key)))
+      return false;
+   for (size_t i = 0; i < sizeof(system_prefixes) / sizeof(system_prefixes[0]); i++) {
+      if (!strncmp(process, system_prefixes[i], strlen(system_prefixes[i])))
+         return false;
+   }
+   return true;
+}
+
+/* The identity setting for `process`: its own property, else the device-wide
+ * one. `get` reads a property like __system_property_get() into `value`
+ * (at least WAYDROID_GPU_IDENTITY_VALUE_SIZE bytes) and returns its length.
+ */
+static inline bool
+waydroid_gpu_identity_lookup(const char *process, int (*get)(const char *, char *), char *value)
+{
+   char key[512];
+   if (!process || !waydroid_gpu_identity_key(process, key, sizeof(key)))
+      return false;
+   if (get(key, value) > 0)
+      return true;
+   return waydroid_gpu_identity_global_applies(process) && get(WAYDROID_GPU_IDENTITY_GLOBAL, value) > 0;
 }
 
 /* A single property publishes vendor and renderer together. Empty/invalid

@@ -298,6 +298,7 @@ TEST_F(xmlconfig_test, drirc_exec_override)
 }
 #endif
 
+#include <map>
 #include "util/waydroid_gpu_identity.h"
 
 TEST_F(xmlconfig_test, waydroid_identity_override)
@@ -358,6 +359,52 @@ TEST(waydroid_gpu_identity, package_scope)
    std::string package = "com.example." + std::string(180, 'a');
    EXPECT_TRUE(waydroid_gpu_identity_key(package.c_str(), key, sizeof(key)));
    EXPECT_EQ(std::string(key), std::string(WAYDROID_GPU_IDENTITY_PREFIX) + package);
+}
+
+/* Properties for waydroid_gpu_identity_lookup(), like __system_property_get(). */
+static std::map<std::string, std::string> fake_properties;
+
+static int
+fake_property_get(const char *name, char *value)
+{
+   auto found = fake_properties.find(name);
+   std::string text = found == fake_properties.end() ? "" : found->second;
+   snprintf(value, WAYDROID_GPU_IDENTITY_VALUE_SIZE, "%s", text.c_str());
+   return text.size();
+}
+
+TEST(waydroid_gpu_identity, device_wide_default)
+{
+   char value[WAYDROID_GPU_IDENTITY_VALUE_SIZE];
+   fake_properties = {};
+   EXPECT_FALSE(waydroid_gpu_identity_lookup("com.game.test", fake_property_get, value));
+
+   fake_properties = {{WAYDROID_GPU_IDENTITY_GLOBAL, "adreno-750"}};
+   EXPECT_TRUE(waydroid_gpu_identity_lookup("com.game.test", fake_property_get, value));
+   EXPECT_STREQ(value, "adreno-750");
+   EXPECT_TRUE(waydroid_gpu_identity_lookup("com.game.test:worker", fake_property_get, value));
+   EXPECT_STREQ(value, "adreno-750");
+   /* Not for processes without a package, nor Android's own UI. */
+   for (auto name : {"surfaceflinger", "system_server", "com.android.systemui", "com.android.launcher3",
+                     "org.lineageos.trebuchet", "/system/bin/app_process64"})
+      EXPECT_FALSE(waydroid_gpu_identity_lookup(name, fake_property_get, value)) << name;
+   EXPECT_FALSE(waydroid_gpu_identity_lookup(nullptr, fake_property_get, value));
+   EXPECT_TRUE(waydroid_gpu_identity_global_applies("com.androidx.game"));
+
+   /* An app's own setting wins, "native" included; an empty one follows. */
+   fake_properties[WAYDROID_GPU_IDENTITY_PREFIX "com.game.test"] = "custom:ARM|Mali-G710";
+   fake_properties[WAYDROID_GPU_IDENTITY_PREFIX "com.game.native"] = "native";
+   fake_properties[WAYDROID_GPU_IDENTITY_PREFIX "com.game.empty"] = "";
+   fake_properties[WAYDROID_GPU_IDENTITY_PREFIX "com.android.chrome"] = "mali-g77";
+   EXPECT_TRUE(waydroid_gpu_identity_lookup("com.game.test", fake_property_get, value));
+   EXPECT_STREQ(value, "custom:ARM|Mali-G710");
+   EXPECT_TRUE(waydroid_gpu_identity_lookup("com.game.native", fake_property_get, value));
+   EXPECT_STREQ(value, "native");
+   EXPECT_TRUE(waydroid_gpu_identity_lookup("com.game.empty", fake_property_get, value));
+   EXPECT_STREQ(value, "adreno-750");
+   EXPECT_TRUE(waydroid_gpu_identity_lookup("com.android.chrome", fake_property_get, value));
+   EXPECT_STREQ(value, "mali-g77");
+   fake_properties = {};
 }
 
 TEST(waydroid_gpu_identity, invalid_and_boundary_values)

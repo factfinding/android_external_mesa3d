@@ -1316,17 +1316,9 @@ driParseConfigFiles(driOptionCache *cache, const driOptionCache *info,
     * Read once during screen initialization; app restart applies changes.
     * Applying after drirc permits both overriding and restoring its defaults.
     */
-   const char *process = util_get_process_name();
-   if (process) {
-      size_t key_size = strlen(WAYDROID_GPU_IDENTITY_PREFIX) + strlen(process) + 1;
-      char *key = malloc(key_size);
-      if (key && waydroid_gpu_identity_key(process, key, key_size)) {
-         char value[PROP_VALUE_MAX];
-         if (__system_property_get(key, value) > 0)
-            driApplyWaydroidGpuIdentity(cache, value);
-      }
-      free(key);
-   }
+   char value[PROP_VALUE_MAX];
+   if (waydroid_gpu_identity_lookup(util_get_process_name(), __system_property_get, value))
+      driApplyWaydroidGpuIdentity(cache, value);
 #endif
 }
 

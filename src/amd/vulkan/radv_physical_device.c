@@ -1650,7 +1650,8 @@ radv_init_image_properties(struct radv_physical_device *pdev)
 
 #if DETECT_OS_ANDROID
 /* Waydroid: the per-app GPU identity that Mesa's GL drivers report
- * (persist.waydroid.gpu_identity.<package>, util/waydroid_gpu_identity.h)
+ * (persist.waydroid.gpu_identity.<package>, else the device-wide
+ * persist.waydroid.gpu_identity; util/waydroid_gpu_identity.h)
  * also names the Vulkan device, so that one setting describes one GPU. Only
  * identity fields change: features, limits, extensions, memory, queues, UUIDs
  * and the conformance version stay RADV's, and so does everything RADV does.
@@ -1661,10 +1662,10 @@ static void
 radv_apply_waydroid_gpu_identity(struct vk_properties *p)
 {
    const char *process = util_get_process_name();
-   char key[512], value[PROP_VALUE_MAX];
+   char value[PROP_VALUE_MAX];
    struct waydroid_gpu_identity identity;
 
-   if (!process || !waydroid_gpu_identity_key(process, key, sizeof(key)) || __system_property_get(key, value) <= 0 ||
+   if (!waydroid_gpu_identity_lookup(process, __system_property_get, value) ||
        !waydroid_gpu_identity_parse(value, &identity) || !identity.renderer[0])
       return;
 
